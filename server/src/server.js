@@ -3,6 +3,7 @@ import http from 'node:http';
 import { Server } from 'socket.io';
 import app from './app.js';
 import { connectDatabase } from './config/database.js';
+import { registerSocketHandlers } from './sockets/index.js';
 
 function validateConfig() {
   const required = ['MONGODB_URI', 'JWT_SECRET'];
@@ -32,13 +33,7 @@ async function startServer() {
       },
     });
 
-    io.on('connection', (socket) => {
-      console.log(`Socket connected: ${socket.id}`);
-
-      socket.on('disconnect', (reason) => {
-        console.log(`Socket disconnected: ${socket.id} (${reason})`);
-      });
-    });
+    registerSocketHandlers(io);
 
     app.set('io', io);
 

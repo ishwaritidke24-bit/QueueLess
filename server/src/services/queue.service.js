@@ -158,6 +158,16 @@ function entryDisplayName(entry) {
   return entry.patient?.name || entry.guestDisplayName || 'Patient';
 }
 
+function entryEventPayload(entry, estimatedWaitMinutes = null) {
+  return {
+    entryId: entry._id.toString(),
+    tokenNumber: entry.tokenNumber,
+    displayName: entryDisplayName(entry),
+    status: entry.status,
+    estimatedWaitMinutes,
+  };
+}
+
 function publicEntry(entry, options = {}) {
   return {
     id: entry._id.toString(),
@@ -230,7 +240,12 @@ export async function createQueue(clinicId, identity, input) {
   return response(queue.toJSON(), {
     statusCode: 201,
     queueId: queue._id,
-    emitUpdate: true,
+    emitEvent: {
+      name: 'queue:created',
+      payload: {
+        status: queue.status,
+      },
+    },
   });
 }
 
@@ -336,9 +351,20 @@ export async function updateQueueStatus(queueId, identity, status) {
     throw httpError(409, 'Queue status changed; reload and try again');
   }
 
+  const statusEventMap = {
+    paused: 'queue:paused',
+    active: 'queue:resumed',
+    closed: 'queue:closed',
+  };
+
   return response(updated.toJSON(), {
     queueId: queue._id,
-    emitUpdate: true,
+    emitEvent: {
+      name: statusEventMap[updated.status] || 'queue:updated',
+      payload: {
+        status: updated.status,
+      },
+    },
   });
 }
 
@@ -407,7 +433,14 @@ export async function joinQueue(queueId, identity, idempotencyKey) {
         estimatedWaitMinutes: eta,
         estimateSource: estimate.source,
       }),
-      { statusCode: 201, queueId: queue._id, emitUpdate: true }
+      {
+        statusCode: 201,
+        queueId: queue._id,
+        emitEvent: {
+          name: 'queue:entry_joined',
+          payload: entryEventPayload(entry, eta),
+        },
+      }
     );
   } catch (error) {
     if (error.code !== 11000) {
@@ -459,7 +492,10 @@ export async function callNext(queueId, identity) {
 
   return response(publicEntry(entry), {
     queueId: queue._id,
-    emitUpdate: true,
+    emitEvent: {
+      name: 'queue:entry_called',
+      payload: entryEventPayload(entry, null),
+    },
   });
 }
 
@@ -485,7 +521,10 @@ export async function markServing(queueId, entryId, identity) {
   entry = await QueueEntry.findById(entry._id).populate('patient', 'name');
   return response(publicEntry(entry), {
     queueId,
-    emitUpdate: true,
+    emitEvent: {
+      name: 'queue:entry_serving',
+      payload: entryEventPayload(entry, null),
+    },
   });
 }
 
@@ -543,7 +582,10 @@ export async function completeService(queueId, entryId, identity) {
   const populated = await QueueEntry.findById(entry._id).populate('patient', 'name');
   return response(publicEntry(populated), {
     queueId,
-    emitUpdate: true,
+    emitEvent: {
+      name: 'queue:entry_completed',
+      payload: entryEventPayload(populated, null),
+    },
   });
 }
 
@@ -561,7 +603,10 @@ export async function markNoShow(queueId, entryId, identity) {
   }
   return response(publicEntry(entry), {
     queueId,
-    emitUpdate: true,
+    emitEvent: {
+      name: 'queue:entry_no_show',
+      payload: entryEventPayload(entry, null),
+    },
   });
 }
 
@@ -600,6 +645,9 @@ export async function cancelEntry(queueId, entryId, identity) {
 
   return response(publicEntry(entry), {
     queueId,
-    emitUpdate: true,
+    emitEvent: {
+      name: 'queue:entry_cancelled',
+      payload: entryEventPayload(entry, null),
+    },
   });
 }

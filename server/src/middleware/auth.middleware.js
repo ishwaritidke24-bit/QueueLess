@@ -7,6 +7,40 @@ function createAuthError(statusCode, message) {
 }
 
 /**
+ * Verifies a raw JWT string and returns the normalized user identity.
+ * Shared by both HTTP middleware and Socket.IO handshake authentication.
+ */
+export function verifyJwtToken(token) {
+  if (!token || typeof token !== 'string') {
+    throw createAuthError(401, 'Authentication required');
+  }
+
+  const secret = process.env.JWT_SECRET;
+  if (!secret) {
+    throw createAuthError(500, 'JWT configuration is missing');
+  }
+
+  try {
+    const decoded = jwt.verify(token, secret);
+    if (!decoded || typeof decoded !== 'object' || !decoded.sub || !decoded.role) {
+      throw createAuthError(401, 'Invalid or expired token');
+    }
+
+    return {
+      id: String(decoded.sub),
+      role: decoded.role,
+      isGuest: Boolean(decoded.isGuest),
+      displayName: decoded.displayName ?? null,
+    };
+  } catch (error) {
+    if (error.statusCode) {
+      throw error;
+    }
+    throw createAuthError(401, 'Invalid or expired token');
+  }
+}
+
+/**
  * Verifies the Bearer JWT and attaches the decoded identity to req.user.
  */
 export function authenticate(req, _res, next) {
@@ -16,26 +50,12 @@ export function authenticate(req, _res, next) {
   }
 
   const token = authHeader.slice(7).trim();
-  if (!token) {
-    return next(createAuthError(401, 'Authentication required'));
-  }
-
-  const secret = process.env.JWT_SECRET;
-  if (!secret) {
-    return next(createAuthError(500, 'JWT configuration is missing'));
-  }
 
   try {
-    const decoded = jwt.verify(token, secret);
-    req.user = {
-      id: decoded.sub,
-      role: decoded.role,
-      isGuest: Boolean(decoded.isGuest),
-      displayName: decoded.displayName ?? null,
-    };
+    req.user = verifyJwtToken(token);
     return next();
-  } catch {
-    return next(createAuthError(401, 'Invalid or expired token'));
+  } catch (error) {
+    return next(error);
   }
 }
 

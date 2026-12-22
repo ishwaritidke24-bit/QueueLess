@@ -1,4 +1,5 @@
 import * as queueService from '../services/queue.service.js';
+import { emitQueueEvent } from '../sockets/index.js';
 
 function identityFromRequest(req) {
   return {
@@ -13,10 +14,13 @@ function handle(handler) {
   return async (req, res, next) => {
     try {
       const data = await handler(req);
-      if (data.emitUpdate) {
-        req.app.get('io')?.emit('queue:update', {
-          queueId: String(data.queueId),
-        });
+      if (data.emitEvent && data.queueId) {
+        emitQueueEvent(
+          req.app.get('io'),
+          data.queueId,
+          data.emitEvent.name,
+          data.emitEvent.payload
+        );
       }
       res.status(data.statusCode || 200).json({
         success: true,
