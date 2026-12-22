@@ -57,9 +57,6 @@ async function authorizeQueueSubscription(queueId, user) {
   }
 
   if (user.isGuest) {
-    if (queue.config?.allowGuestJoin !== false) {
-      return { ok: true, queue };
-    }
     const hasGuestEntry = await QueueEntry.exists({
       queue: queue._id,
       guestIdentityId: user.id,
@@ -71,6 +68,13 @@ async function authorizeQueueSubscription(queueId, user) {
   }
 
   if (user.role === 'patient') {
+    const hasPatientEntry = await QueueEntry.exists({
+      queue: queue._id,
+      patient: user.id,
+    });
+    if (!hasPatientEntry) {
+      return { ok: false, error: 'Access denied' };
+    }
     return { ok: true, queue };
   }
 
@@ -163,7 +167,6 @@ export function emitQueueEvent(io, queueId, eventName, payload) {
     queueId: String(queueId),
     entryId: payload.entryId ?? null,
     tokenNumber: payload.tokenNumber ?? null,
-    displayName: payload.displayName ?? null,
     status: payload.status,
     estimatedWaitMinutes: payload.estimatedWaitMinutes ?? null,
     isEstimate: true,

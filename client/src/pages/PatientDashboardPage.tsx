@@ -473,6 +473,24 @@ export function PatientDashboardPage() {
                   </button>
                 </div>
               )}
+
+              {(entry.status === 'completed' ||
+                entry.status === 'cancelled' ||
+                entry.status === 'no_show') && (
+                <div className="flex justify-end">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      saveActiveEntryRef(null);
+                      setActiveQueueId(null);
+                      setEntry(null);
+                    }}
+                    className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 transition hover:bg-slate-50"
+                  >
+                    Clear Entry
+                  </button>
+                </div>
+              )}
             </div>
           ) : (
             <div className="rounded-xl border border-dashed border-slate-300 bg-slate-50/60 p-8 text-center">

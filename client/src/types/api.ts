@@ -138,7 +138,6 @@ export interface QueueSocketEventPayload {
   queueId: string;
   entryId: string | null;
   tokenNumber: number | null;
-  displayName: string | null;
   status: EntryStatus | QueueStatus;
   estimatedWaitMinutes: number | null;
   isEstimate: boolean;

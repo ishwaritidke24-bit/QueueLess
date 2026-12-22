@@ -291,7 +291,32 @@ describe('Socket.IO Real-Time Queue System', () => {
     const patientClient = await waitForConnect(connectSocket(patientToken));
     const guestClient = await waitForConnect(connectSocket(guestToken));
 
-    // Permitted active queue
+    // Patient and guest without an entry in the queue are denied
+    const unjoinedPatientAck = await emitWithAck(patientClient, 'queue:join', {
+      queueId: queue._id.toString(),
+    });
+    expect(unjoinedPatientAck.ok).toBe(false);
+
+    const unjoinedGuestAck = await emitWithAck(guestClient, 'queue:join', {
+      queueId: queue._id.toString(),
+    });
+    expect(unjoinedGuestAck.ok).toBe(false);
+
+    // After joining the queue via REST, they are permitted to subscribe
+    await QueueEntry.create([
+      {
+        queue: queue._id,
+        tokenNumber: 1,
+        patient: patientUser._id,
+      },
+      {
+        queue: queue._id,
+        tokenNumber: 2,
+        guestDisplayName: 'Walk-in Guest',
+        guestIdentityId: 'guest_test-uuid-1234',
+      },
+    ]);
+
     const patientAck = await emitWithAck(patientClient, 'queue:join', {
       queueId: queue._id.toString(),
     });
@@ -333,9 +358,6 @@ describe('Socket.IO Real-Time Queue System', () => {
     await emitWithAck(staffClient, 'queue:join', {
       queueId: queue._id.toString(),
     });
-    await emitWithAck(patientClient, 'queue:join', {
-      queueId: queue._id.toString(),
-    });
 
     let outsiderReceived = false;
     outsiderClient.on('queue:entry_joined', () => {
@@ -357,18 +379,24 @@ describe('Socket.IO Real-Time Queue System', () => {
     expect(joinedEvent.queueId).toBe(queue._id.toString());
     expect(joinedEvent.entryId).toBe(joinRes.body.data.id);
     expect(joinedEvent.tokenNumber).toBe(1);
-    expect(joinedEvent.displayName).toBe('Patient One');
     expect(joinedEvent.status).toBe('waiting');
     expect(typeof joinedEvent.estimatedWaitMinutes).toBe('number');
     expect(typeof joinedEvent.timestamp).toBe('string');
 
-    // Verify no sensitive fields are leaked in event payload
+    // Verify no sensitive fields or patient names are leaked in broadcast payload
+    expect(joinedEvent.displayName).toBeUndefined();
     expect(joinedEvent.passwordHash).toBeUndefined();
     expect(joinedEvent.idempotencyKey).toBeUndefined();
     expect(joinedEvent.idempotencyKeyHash).toBeUndefined();
     expect(joinedEvent.guestIdentityId).toBeUndefined();
     expect(joinedEvent.email).toBeUndefined();
     expect(joinedEvent.token).toBeUndefined();
+
+    // Now that patient has an entry, patient subscribes to the queue room
+    const patientJoinAck = await emitWithAck(patientClient, 'queue:join', {
+      queueId: queue._id.toString(),
+    });
+    expect(patientJoinAck.ok).toBe(true);
 
     // 2. Staff calls next patient
     const calledPromise = waitForEvent(patientClient, 'queue:entry_called');

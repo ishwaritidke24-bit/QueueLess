@@ -268,7 +268,6 @@ describe('QueueLess Frontend', () => {
         queueId,
         entryId: 'entry-1',
         tokenNumber: 12,
-        displayName: 'Pat Patient',
         status: 'called',
         estimatedWaitMinutes: null,
         isEstimate: true,
