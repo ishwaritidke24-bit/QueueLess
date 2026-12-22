@@ -23,6 +23,21 @@ const queueEntrySchema = new mongoose.Schema(
       default: null,
       maxlength: [100, 'Guest display name cannot exceed 100 characters'],
     },
+    guestIdentityId: {
+      type: String,
+      default: null,
+      select: false,
+    },
+    idempotencyKeyHash: {
+      type: String,
+      default: null,
+      select: false,
+    },
+    idempotencyOwner: {
+      type: String,
+      default: null,
+      select: false,
+    },
     status: {
       type: String,
       enum: ['waiting', 'called', 'serving', 'completed', 'cancelled', 'no_show'],
@@ -34,6 +49,9 @@ const queueEntrySchema = new mongoose.Schema(
     timestamps: true,
     toJSON: {
       transform(_doc, ret) {
+        delete ret.guestIdentityId;
+        delete ret.idempotencyKeyHash;
+        delete ret.idempotencyOwner;
         delete ret.__v;
         return ret;
       },
@@ -54,6 +72,20 @@ queueEntrySchema.pre('validate', function validateParticipant() {
 queueEntrySchema.index({ queue: 1, tokenNumber: 1 }, { unique: true });
 queueEntrySchema.index({ queue: 1, status: 1, tokenNumber: 1 });
 queueEntrySchema.index({ patient: 1, createdAt: -1 });
+queueEntrySchema.index(
+  { queue: 1 },
+  {
+    unique: true,
+    partialFilterExpression: { status: { $in: ['called', 'serving'] } },
+  }
+);
+queueEntrySchema.index(
+  { queue: 1, idempotencyKeyHash: 1 },
+  {
+    unique: true,
+    partialFilterExpression: { idempotencyKeyHash: { $type: 'string' } },
+  }
+);
 
 const QueueEntry = mongoose.model('QueueEntry', queueEntrySchema);
 

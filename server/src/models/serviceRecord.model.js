@@ -40,6 +40,8 @@ serviceRecordSchema.pre('save', function calculateDuration() {
   }
 });
 
+serviceRecordSchema.index({ completedAt: -1, durationSeconds: 1 });
+
 const ServiceRecord = mongoose.model('ServiceRecord', serviceRecordSchema);
 
 export default ServiceRecord;
