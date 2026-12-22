@@ -5,7 +5,7 @@ import app from './app.js';
 import { connectDatabase } from './config/database.js';
 
 function validateConfig() {
-  const required = ['MONGODB_URI'];
+  const required = ['MONGODB_URI', 'JWT_SECRET'];
   const missing = required.filter((key) => !process.env[key]?.trim());
 
   if (missing.length > 0) {

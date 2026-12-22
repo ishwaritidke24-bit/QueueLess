@@ -12,7 +12,16 @@ export function notFoundHandler(req, _res, next) {
  * Sends a consistent JSON error response and hides internal details in production.
  */
 export function errorHandler(err, _req, res, _next) {
-  const rawStatus = err.statusCode ?? err.status ?? 500;
+  let rawStatus = err.statusCode ?? err.status ?? 500;
+  let message = err.message || 'Internal server error';
+
+  if (err.code === 11000) {
+    rawStatus = 409;
+    message = 'Duplicate resource conflict';
+  } else if (err.name === 'ValidationError' || err.name === 'CastError') {
+    rawStatus = 400;
+  }
+
   const statusCode =
     Number.isInteger(rawStatus) && rawStatus >= 400 && rawStatus < 600
       ? rawStatus
@@ -21,15 +30,17 @@ export function errorHandler(err, _req, res, _next) {
   const isDevelopment = process.env.NODE_ENV === 'development';
   const isProduction = process.env.NODE_ENV === 'production';
 
-  const message =
-    isProduction && statusCode >= 500
-      ? 'Internal server error'
-      : err.message || 'Internal server error';
+  const responseMessage =
+    isProduction && statusCode >= 500 ? 'Internal server error' : message;
 
   const response = {
     success: false,
-    message,
+    message: responseMessage,
   };
+
+  if (Array.isArray(err.details) && err.details.length > 0) {
+    response.details = err.details;
+  }
 
   if (isDevelopment && err.stack) {
     response.stack = err.stack;
