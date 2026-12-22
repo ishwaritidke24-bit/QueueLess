@@ -4,6 +4,7 @@ import type {
   QueueDto,
   QueueEntryDto,
   QueueSnapshotDto,
+  QueueStatsDto,
   QueueStatus,
 } from '../types/api';
 import { apiClient } from './api';
@@ -27,6 +28,13 @@ export async function getQueueSnapshot(
   const { data } = await apiClient.get<ApiSuccessResponse<QueueSnapshotDto>>(
     `/queues/${encodeURIComponent(queueId)}`,
     { params: { page, limit } }
+  );
+  return data.data;
+}
+
+export async function getQueueStats(queueId: string): Promise<QueueStatsDto> {
+  const { data } = await apiClient.get<ApiSuccessResponse<QueueStatsDto>>(
+    `/queues/${encodeURIComponent(queueId)}/stats`
   );
   return data.data;
 }

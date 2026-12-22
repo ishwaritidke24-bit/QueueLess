@@ -3,6 +3,8 @@ import cors from 'cors';
 import helmet from 'helmet';
 import { rateLimit } from 'express-rate-limit';
 import authRoutes from './routes/auth.routes.js';
+import clinicRoutes from './routes/clinic.routes.js';
+import patientRoutes from './routes/patient.routes.js';
 import queueRoutes from './routes/queue.routes.js';
 import { notFoundHandler, errorHandler } from './middleware/error.middleware.js';
 
@@ -42,6 +44,8 @@ app.get('/api/health', (_req, res) => {
 });
 
 app.use('/api/auth', authRoutes);
+app.use('/api/clinics', clinicRoutes);
+app.use('/api/patients', patientRoutes);
 app.use('/api/queues', queueRoutes);
 
 app.use(notFoundHandler);

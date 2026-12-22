@@ -23,11 +23,16 @@ import {
   callNextPatient,
   completeEntryService,
   getQueueSnapshot,
+  getQueueStats,
   markEntryNoShow,
   markEntryServing,
   updateQueueStatus,
 } from '../services/queue.service';
-import type { QueueEntryDto, QueueSnapshotDto } from '../types/api';
+import type {
+  QueueEntryDto,
+  QueueSnapshotDto,
+  QueueStatsDto,
+} from '../types/api';
 import { formatEta, formatUtcDate, isValidObjectId } from '../utils/format';
 
 type PendingConfirm =
@@ -45,6 +50,7 @@ export function StaffDashboardPage() {
     isValidObjectId(initialQueueId) ? initialQueueId : null
   );
   const [snapshot, setSnapshot] = useState<QueueSnapshotDto | null>(null);
+  const [stats, setStats] = useState<QueueStatsDto | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [isMutating, setIsMutating] = useState(false);
   const [confirmAction, setConfirmAction] = useState<PendingConfirm>(null);
@@ -55,8 +61,12 @@ export function StaffDashboardPage() {
     setIsLoading(true);
     setError(null);
     try {
-      const data = await getQueueSnapshot(queueId);
-      setSnapshot(data);
+      const [snapshotData, statsData] = await Promise.all([
+        getQueueSnapshot(queueId),
+        getQueueStats(queueId),
+      ]);
+      setSnapshot(snapshotData);
+      setStats(statsData);
     } catch (err) {
       setError(
         err instanceof ApiClientError
@@ -146,7 +156,7 @@ export function StaffDashboardPage() {
             Staff Queue Desk
           </h1>
           <p className="text-sm text-slate-600">
-            Call patients, manage service states, and control queue availability.
+            Call patients, monitor queue metrics, and control queue availability.
           </p>
         </div>
 
@@ -154,12 +164,18 @@ export function StaffDashboardPage() {
           <div className="inline-flex items-center gap-2 self-start rounded-full border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700">
             {connectionState === 'connected' ? (
               <>
-                <Wifi className="h-3.5 w-3.5 text-emerald-600" aria-hidden="true" />
+                <Wifi
+                  className="h-3.5 w-3.5 text-emerald-600"
+                  aria-hidden="true"
+                />
                 <span>Live sync active</span>
               </>
             ) : (
               <>
-                <WifiOff className="h-3.5 w-3.5 text-amber-600" aria-hidden="true" />
+                <WifiOff
+                  className="h-3.5 w-3.5 text-amber-600"
+                  aria-hidden="true"
+                />
                 <span className="capitalize">{connectionState}</span>
               </>
             )}
@@ -204,7 +220,10 @@ export function StaffDashboardPage() {
         />
       )}
       {socketError && (
-        <FeedbackBanner variant="info" message={`Real-time notice: ${socketError}`} />
+        <FeedbackBanner
+          variant="info"
+          message={`Real-time notice: ${socketError}`}
+        />
       )}
       {success && (
         <FeedbackBanner
@@ -292,6 +311,47 @@ export function StaffDashboardPage() {
                 )}
               </div>
             </div>
+
+            {stats && (
+              <dl className="mt-5 grid grid-cols-2 gap-3 border-t border-slate-100 pt-5 sm:grid-cols-5">
+                <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
+                  <dt className="text-xs font-medium text-slate-500">Waiting</dt>
+                  <dd className="mt-1 text-xl font-semibold text-slate-900">
+                    {stats.counts.waiting}
+                  </dd>
+                </div>
+                <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
+                  <dt className="text-xs font-medium text-slate-500">
+                    Called / Serving
+                  </dt>
+                  <dd className="mt-1 text-xl font-semibold text-slate-900">
+                    {stats.counts.called + stats.counts.serving}
+                  </dd>
+                </div>
+                <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
+                  <dt className="text-xs font-medium text-slate-500">
+                    Completed
+                  </dt>
+                  <dd className="mt-1 text-xl font-semibold text-emerald-700">
+                    {stats.counts.completed}
+                  </dd>
+                </div>
+                <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
+                  <dt className="text-xs font-medium text-slate-500">
+                    Cancelled
+                  </dt>
+                  <dd className="mt-1 text-xl font-semibold text-slate-700">
+                    {stats.counts.cancelled}
+                  </dd>
+                </div>
+                <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
+                  <dt className="text-xs font-medium text-slate-500">No-Show</dt>
+                  <dd className="mt-1 text-xl font-semibold text-rose-700">
+                    {stats.counts.no_show}
+                  </dd>
+                </div>
+              </dl>
+            )}
           </section>
 
           <div className="grid gap-6 lg:grid-cols-12">

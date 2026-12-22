@@ -44,6 +44,10 @@ export const getQueue = handle((req) =>
   )
 );
 
+export const getQueueStats = handle((req) =>
+  queueService.getQueueStats(req.params.queueId, identityFromRequest(req))
+);
+
 export const updateQueueStatus = handle((req) =>
   queueService.updateQueueStatus(
     req.params.queueId,

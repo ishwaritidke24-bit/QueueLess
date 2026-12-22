@@ -5,6 +5,7 @@ import {
   completeService,
   createQueue,
   getQueue,
+  getQueueStats,
   getEntry,
   joinQueue,
   markNoShow,
@@ -44,6 +45,12 @@ router.get(
   validateParams(queueParamsSchema),
   validateQuery(queueListQuerySchema),
   getQueue
+);
+router.get(
+  '/:queueId/stats',
+  ...staffOnly,
+  validateParams(queueParamsSchema),
+  getQueueStats
 );
 router.patch(
   '/:queueId/status',

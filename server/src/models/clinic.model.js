@@ -74,6 +74,8 @@ clinicSchema.methods.canAccess = function canAccess(user) {
   return false;
 };
 
+clinicSchema.index({ staff: 1 });
+
 const Clinic = mongoose.model('Clinic', clinicSchema);
 
 export default Clinic;

@@ -122,21 +122,9 @@ async function getServiceDurationEstimate(queue) {
   };
 }
 
-async function replayJoin(queue, entry) {
-  const estimate = await getServiceDurationEstimate(queue);
-  const eta = await estimatedWaitMinutes(queue, entry, estimate.averageSeconds);
-  return response(
-    publicEntry(entry, {
-      estimatedWaitMinutes: eta,
-      estimateSource: estimate.source,
-    }),
-    { statusCode: 200 }
-  );
-}
-
-async function estimatedWaitMinutes(queue, entry, averageSeconds) {
+async function entryPositionAndEta(queue, entry, averageSeconds) {
   if (entry.status !== 'waiting') {
-    return null;
+    return { patientsAhead: null, estimatedWaitMinutes: null };
   }
 
   const [waitingAhead, currentlyActive] = await Promise.all([
@@ -151,7 +139,27 @@ async function estimatedWaitMinutes(queue, entry, averageSeconds) {
     }),
   ]);
 
-  return Math.max(0, Math.ceil(((waitingAhead + currentlyActive) * averageSeconds) / 60));
+  return {
+    patientsAhead: waitingAhead,
+    estimatedWaitMinutes: Math.max(
+      0,
+      Math.ceil(((waitingAhead + currentlyActive) * averageSeconds) / 60)
+    ),
+  };
+}
+
+async function replayJoin(queue, entry) {
+  const estimate = await getServiceDurationEstimate(queue);
+  const { patientsAhead, estimatedWaitMinutes: eta } =
+    await entryPositionAndEta(queue, entry, estimate.averageSeconds);
+  return response(
+    publicEntry(entry, {
+      patientsAhead,
+      estimatedWaitMinutes: eta,
+      estimateSource: estimate.source,
+    }),
+    { statusCode: 200 }
+  );
 }
 
 function entryDisplayName(entry) {
@@ -175,6 +183,7 @@ function publicEntry(entry, options = {}) {
     displayName: entryDisplayName(entry),
     status: entry.status,
     createdAt: entry.createdAt,
+    patientsAhead: options.patientsAhead ?? null,
     estimatedWaitMinutes: options.estimatedWaitMinutes ?? null,
     estimateSource: options.estimateSource ?? null,
     isEstimate: true,
@@ -263,16 +272,18 @@ export async function getQueue(queueId, identity, { page, limit }) {
   ]);
 
   const data = await Promise.all(
-    entries.map(async (entry) =>
-      publicEntry(entry, {
-        estimatedWaitMinutes: await estimatedWaitMinutes(
-          queue,
-          entry,
-          estimate.averageSeconds
-        ),
+    entries.map(async (entry) => {
+      const pos = await entryPositionAndEta(
+        queue,
+        entry,
+        estimate.averageSeconds
+      );
+      return publicEntry(entry, {
+        patientsAhead: pos.patientsAhead,
+        estimatedWaitMinutes: pos.estimatedWaitMinutes,
         estimateSource: estimate.source,
-      })
-    )
+      });
+    })
   );
 
   return response({
@@ -317,7 +328,7 @@ export async function getEntry(queueId, entryId, identity) {
   }
 
   const estimate = await getServiceDurationEstimate(queue);
-  const estimatedWait = await estimatedWaitMinutes(
+  const pos = await entryPositionAndEta(
     queue,
     entry,
     estimate.averageSeconds
@@ -325,7 +336,8 @@ export async function getEntry(queueId, entryId, identity) {
 
   return response(
     publicEntry(entry, {
-      estimatedWaitMinutes: estimatedWait,
+      patientsAhead: pos.patientsAhead,
+      estimatedWaitMinutes: pos.estimatedWaitMinutes,
       estimateSource: estimate.source,
     })
   );
@@ -427,9 +439,11 @@ export async function joinQueue(queueId, identity, idempotencyKey) {
     await entry.populate('patient', 'name');
 
     const estimate = await getServiceDurationEstimate(queue);
-    const eta = await estimatedWaitMinutes(queue, entry, estimate.averageSeconds);
+    const { patientsAhead, estimatedWaitMinutes: eta } =
+      await entryPositionAndEta(queue, entry, estimate.averageSeconds);
     return response(
       publicEntry(entry, {
+        patientsAhead,
         estimatedWaitMinutes: eta,
         estimateSource: estimate.source,
       }),
@@ -649,5 +663,53 @@ export async function cancelEntry(queueId, entryId, identity) {
       name: 'queue:entry_cancelled',
       payload: entryEventPayload(entry, null),
     },
+  });
+}
+
+export async function getQueueStats(queueId, identity) {
+  const queue = await assertStaffQueueAccess(queueId, identity);
+
+  const [groupedCounts, servingDoc, calledDoc, nextWaitingDoc] =
+    await Promise.all([
+      QueueEntry.aggregate([
+        { $match: { queue: queue._id } },
+        { $group: { _id: '$status', count: { $sum: 1 } } },
+      ]),
+      QueueEntry.findOne({ queue: queue._id, status: 'serving' })
+        .select('tokenNumber status patient guestDisplayName createdAt')
+        .populate('patient', 'name'),
+      QueueEntry.findOne({ queue: queue._id, status: 'called' })
+        .select('tokenNumber status patient guestDisplayName createdAt')
+        .populate('patient', 'name'),
+      QueueEntry.findOne({ queue: queue._id, status: 'waiting' })
+        .sort({ tokenNumber: 1 })
+        .select('tokenNumber status patient guestDisplayName createdAt')
+        .populate('patient', 'name'),
+    ]);
+
+  const counts = {
+    waiting: 0,
+    called: 0,
+    serving: 0,
+    completed: 0,
+    cancelled: 0,
+    no_show: 0,
+    total: 0,
+  };
+
+  for (const row of groupedCounts) {
+    if (row._id in counts) {
+      counts[row._id] = row.count;
+      counts.total += row.count;
+    }
+  }
+
+  return response({
+    queueId: queue._id.toString(),
+    status: queue.status,
+    counts,
+    currentlyServing: servingDoc ? publicEntry(servingDoc) : null,
+    currentlyCalled: calledDoc ? publicEntry(calledDoc) : null,
+    nextWaiting: nextWaitingDoc ? publicEntry(nextWaitingDoc) : null,
   });
 }
